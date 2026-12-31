@@ -1,0 +1,92 @@
+{
+  "description": "Exemples anonymisés de payloads WhatsApp Cloud API pour tester le workflow 01-whatsapp-qualification (texte, lien d'article, audio, image).",
+  "payloads": {
+    "text_simple": {
+      "contacts": [
+        {
+          "wa_id": "22890000001",
+          "profile": {
+            "name": "Kossi A."
+          }
+        }
+      ],
+      "messages": [
+        {
+          "from": "22890000001",
+          "id": "wamid.EXAMPLE_TEXT_001",
+          "timestamp": "1767120000",
+          "type": "text",
+          "text": {
+            "body": "Bonjour, je cherche un terrain à acheter à Agoè pour un budget d'environ 12 millions FCFA, d'ici 2 mois."
+          }
+        }
+      ]
+    },
+    "text_with_url": {
+      "contacts": [
+        {
+          "wa_id": "22890000002",
+          "profile": {
+            "name": "Afi M."
+          }
+        }
+      ],
+      "messages": [
+        {
+          "from": "22890000002",
+          "id": "wamid.EXAMPLE_URL_001",
+          "timestamp": "1767120300",
+          "type": "text",
+          "text": {
+            "body": "Pouvez-vous m'en dire plus sur cette offre ? https://example.com/annonces/villa-baguida-2026"
+          }
+        }
+      ]
+    },
+    "audio_voice_note": {
+      "contacts": [
+        {
+          "wa_id": "22890000003",
+          "profile": {
+            "name": "Yawovi D."
+          }
+        }
+      ],
+      "messages": [
+        {
+          "from": "22890000003",
+          "id": "wamid.EXAMPLE_AUDIO_001",
+          "timestamp": "1767120600",
+          "type": "audio",
+          "audio": {
+            "mime_type": "audio/ogg; codecs=opus",
+            "id": "MEDIA_ID_AUDIO_EXAMPLE"
+          }
+        }
+      ]
+    },
+    "image_with_caption": {
+      "contacts": [
+        {
+          "wa_id": "22890000004",
+          "profile": {
+            "name": "Nadia K."
+          }
+        }
+      ],
+      "messages": [
+        {
+          "from": "22890000004",
+          "id": "wamid.EXAMPLE_IMAGE_001",
+          "timestamp": "1767120900",
+          "type": "image",
+          "image": {
+            "mime_type": "image/jpeg",
+            "id": "MEDIA_ID_IMAGE_EXAMPLE",
+            "caption": "Est-ce que ce bien est toujours disponible ?"
+          }
+        }
+      ]
+    }
+  }
+}

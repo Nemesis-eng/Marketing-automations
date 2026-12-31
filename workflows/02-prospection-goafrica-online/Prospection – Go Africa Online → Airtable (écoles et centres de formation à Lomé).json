@@ -1,0 +1,649 @@
+{
+  "name": "Prospection Go Africa Online → Airtable (Template)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e380e345-bd32-4cd8-b5d2-c0e7eef02a64",
+      "name": "Démarrer",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⚙️ PARAMÈTRES À ADAPTER (tout se règle ici)\nreturn [{ json: {\n  airtableBaseId: 'YOUR_AIRTABLE_BASE_ID',\n  airtableTableId: 'YOUR_AIRTABLE_TABLE_ETABLISSEMENTS_ID',\n  tavilyApiKey: 'YOUR_TAVILY_API_KEY',\n  siteUrl: 'https://www.goafricaonline.com',\n  pays: 'tg',\n  villeCible: 'Lomé',\n\n  fichesParCategorie: 30,   // objectif minimum de fiches par catégorie (après déduplication)\n  pagesParCategorie: 5,     // ~30 fiches par page sur Go Africa Online\n  limiteTotale: 15,         // ⚠️ MODE TEST : 10 fiches au total. Mettre 0 pour tout traiter.\n\n  decouverteAuto: true,                          // détecte aussi les sous-catégories depuis la page parent\n  pageParent: '/tg/annuaire/formations-education',\n  maxCategories: 14,\n  motsClesCategories: ['formation', 'ecole', 'institut', 'enseignement', 'universit', 'education', 'apprentissage', 'langue', 'lycee', 'college', 'creche', 'maternelle', 'soutien', 'cours'],\n  motsExclus: ['auto-ecole', 'conduite', 'emploi', 'offre'],\n\n  // Catégories de départ (toujours incluses). Ajoute-en librement : { label, path }\n  categories: [\n    { label: 'Formation professionnelle',        path: '/tg/annuaire/formation-professionnelle' },\n    { label: 'Formation informatique',           path: '/tg/annuaire/formation-informatique' },\n    { label: 'École de langues',                 path: '/tg/annuaire/ecole-langue' },\n    { label: 'Tourisme et hôtellerie',           path: '/tg/annuaire/formation-tourisme-hotellerie' },\n    { label: 'Management et leadership',         path: '/tg/annuaire/formation-management' },\n    { label: 'Comptabilité et finance',          path: '/tg/annuaire/formation-pro-comptabilite-finance' },\n    { label: 'Vente et marketing',               path: '/tg/annuaire/formation-vente-marketing' },\n    { label: 'Informatique et bureautique',      path: '/tg/directory/it-office-skills-training' },\n    { label: 'Métiers techniques et industriels',path: '/tg/directory/technical-industrial-trades-training' },\n    { label: 'Centres de formation professionnelle', path: '/tg/directory/vocational-training-centres' }\n  ]\n}}];"
+      },
+      "id": "903a5e7a-aaf2-4d06-8b71-35559a53fc03",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_AIRTABLE_TABLE_ETABLISSEMENTS_ID",
+          "mode": "id"
+        },
+        "options": {
+          "fields": [
+            "Lien fiche source"
+          ]
+        }
+      },
+      "id": "87c132e9-f1b8-44d6-8edf-d6cc671774bf",
+      "name": "Lire fiches existantes",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        400,
+        496
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Réduit les enregistrements Airtable existants à une seule liste d'identifiants Go Africa (anti-doublons)\nconst cfg = $('Config').first().json;\nconst ids = new Set();\nfor (const it of $input.all()) {\n  const j = it.json || {};\n  const url = j['Lien fiche source'] || (j.fields && j.fields['Lien fiche source']) || '';\n  const m = String(url).match(/\\/(\\d+)-[^\\/]*$/);\n  if (m) ids.add(m[1]);\n}\nreturn [{ json: { config: cfg, existants: [...ids] } }];"
+      },
+      "id": "94259346-20e4-454b-b1f7-4a078644b31c",
+      "name": "Compacter existants",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Outils réseau (le HTML brut n'est JAMAIS conservé : on ne renvoie que les petites données utiles)\nconst H = (typeof this !== 'undefined' && this && this.helpers) ? this.helpers : (typeof $helpers !== 'undefined' ? $helpers : null);\nconst http = (o) => H.httpRequest(o);\nconst sleep = (ms) => new Promise(r => { try { setTimeout(r, ms); } catch (e) { r(); } });\nconst UA = { 'User-Agent': 'Mozilla/5.0 (compatible; ProspectionBot/1.0)', 'Accept-Language': 'fr-FR,fr;q=0.9' };\n// Construit la liste des pages de catégories à télécharger (catégories de départ + découvertes)\nconst { config: cfg } = $('Compacter existants').first().json;\nlet html = '';\nif (cfg.decouverteAuto) { try { html = String(await http({ method: 'GET', url: cfg.siteUrl + cfg.pageParent, headers: UA, timeout: 15000, ignoreHttpStatusErrors: true })); } catch (e) {} }\nconst esc = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst norm = (s) => String(s).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\n\nconst cats = new Map();\nfor (const c of cfg.categories) cats.set(c.path, c.label);\n\nif (cfg.decouverteAuto && html.length > 500) {\n  const re = new RegExp('href=\"(?:' + esc(cfg.siteUrl) + ')?(/' + cfg.pays + '/(?:annuaire|directory)/[A-Za-z0-9-]+)\"', 'g');\n  const parentSlug = cfg.pageParent.split('/').pop();\n  let m, added = 0;\n  while ((m = re.exec(html)) !== null) {\n    const path = m[1];\n    const slug = path.split('/').pop();\n    if (slug === parentSlug || cats.has(path)) continue;\n    const n = norm(slug);\n    if (!cfg.motsClesCategories.some(k => n.includes(k))) continue;\n    if (cfg.motsExclus.some(k => n.includes(k))) continue;\n    if (added >= cfg.maxCategories) break;\n    cats.set(path, slug.replace(/-/g, ' '));\n    added++;\n  }\n}\n\n// MODE TEST (limiteTotale > 0) : seulement 4 catégories x 1 page => exécution rapide (~15 s)\nconst testMode = cfg.limiteTotale > 0;\nconst entries = testMode ? [...cats].slice(0, 4) : [...cats];\nconst nbPages = testMode ? 1 : cfg.pagesParCategorie;\nconst out = [];\nfor (const [path, label] of entries) {\n  for (let p = 1; p <= nbPages; p++) {\n    out.push({ json: { categorie: label, path, page: p, url: cfg.siteUrl + path + (p > 1 ? '?p=' + p : '') } });\n  }\n}\nreturn out;"
+      },
+      "id": "5f0eeffd-afea-4864-a45e-554bcbe348ae",
+      "name": "Construire les pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 3,
+        "options": {}
+      },
+      "id": "3a545af0-590c-4708-8c03-67d46a48c0a6",
+      "name": "Boucle catégories",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1008,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Outils réseau (le HTML brut n'est JAMAIS conservé : on ne renvoie que les petites données utiles)\nconst H = (typeof this !== 'undefined' && this && this.helpers) ? this.helpers : (typeof $helpers !== 'undefined' ? $helpers : null);\nconst http = (o) => H.httpRequest(o);\nconst sleep = (ms) => new Promise(r => { try { setTimeout(r, ms); } catch (e) { r(); } });\nconst UA = { 'User-Agent': 'Mozilla/5.0 (compatible; ProspectionBot/1.0)', 'Accept-Language': 'fr-FR,fr;q=0.9' };\n\n// Télécharge chaque page de catégorie du lot et n'en garde que les liens de fiches\nconst cfg = $('Compacter existants').first().json.config;\nconst markers = ['ont recueilli', 'Sociétés les plus consultées', 'Soci&eacute;t&eacute;s les plus consult', \"D'autres sociétés\", 'sociétés à decouvrir'];\nconst linkRe = new RegExp('href=\"(?:https?:\\\\/\\\\/www\\\\.goafricaonline\\\\.com)?\\\\/' + cfg.pays + '\\\\/((\\\\d+)-[A-Za-z0-9_%\\\\-]+)\"', 'g');\nconst collect = (zone) => { const f = []; let m; linkRe.lastIndex = 0; while ((m = linkRe.exec(zone)) !== null) f.push({ slug: m[1], id: m[2] }); return f; };\nconst out = [];\nfor (const it of $input.all()) {\n  const ctx = it.json;\n  let html = '';\n  try { html = String(await http({ method: 'GET', url: ctx.url, headers: UA, timeout: 12000, ignoreHttpStatusErrors: true })); } catch (e) {}\n  if (html) {\n    let end = html.length;\n    for (const mk of markers) { const k = html.indexOf(mk); if (k > 3000 && k < end) end = k; }\n    let found = collect(html.slice(0, end));\n    if (!found.length) found = collect(html);\n    for (const f of found) out.push({ json: { categorie: ctx.categorie, slug: f.slug, id: f.id } });\n  }\n  await sleep(700);\n}\nreturn out.length ? out : [{ json: { vide: true } }];"
+      },
+      "id": "fb73e7b5-5600-4f4c-96b3-f7c1a8e6490b",
+      "name": "Lire page catégorie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dédoublonne, retire les fiches déjà dans Airtable, plafonne par catégorie, limite le total\nconst { config: cfg, existants } = $('Compacter existants').first().json;\nconst known = new Set(existants);\nconst seen = new Set();\nconst byCat = new Map();\nconst cap = Math.ceil(cfg.fichesParCategorie * 1.3); // marge pour compenser les fiches hors Lomé\nfor (const it of $input.all()) {\n  const f = it.json;\n  if (f.vide || !f.id) continue;\n  if (!byCat.has(f.categorie)) byCat.set(f.categorie, []);\n  const arr = byCat.get(f.categorie);\n  if (arr.length >= cap || seen.has(f.id) || known.has(f.id)) continue;\n  seen.add(f.id);\n  arr.push({ id: f.id, url: cfg.siteUrl + '/' + cfg.pays + '/' + f.slug, categorie: f.categorie });\n}\nconst lists = [...byCat.values()];\nconst out = [];\nfor (let r = 0, more = true; more; r++) {\n  more = false;\n  for (const arr of lists) if (arr[r]) { out.push({ json: { ...arr[r], rang: r + 1 } }); more = true; }\n}\nconst limited = cfg.limiteTotale > 0 ? out.slice(0, cfg.limiteTotale) : out;\nif (!limited.length) throw new Error(\"Aucune nouvelle fiche trouvée : tout est déjà dans Airtable, ou Go Africa Online n'a pas répondu / a changé sa structure.\");\nreturn limited;"
+      },
+      "id": "1751013c-94bb-47ce-87a2-3326c4375ba5",
+      "name": "Dédupliquer les fiches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ada96374-bb65-4056-983e-5fe3775858a4",
+      "name": "Boucle fiches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Outils réseau (le HTML brut n'est JAMAIS conservé : on ne renvoie que les petites données utiles)\nconst H = (typeof this !== 'undefined' && this && this.helpers) ? this.helpers : (typeof $helpers !== 'undefined' ? $helpers : null);\nconst http = (o) => H.httpRequest(o);\nconst sleep = (ms) => new Promise(r => { try { setTimeout(r, ms); } catch (e) { r(); } });\nconst UA = { 'User-Agent': 'Mozilla/5.0 (compatible; ProspectionBot/1.0)', 'Accept-Language': 'fr-FR,fr;q=0.9' };\nconst cfg = $('Compacter existants').first().json.config;\nconst ENT = { eacute:'é', egrave:'è', ecirc:'ê', euml:'ë', agrave:'à', acirc:'â', ocirc:'ô', ucirc:'û', ugrave:'ù', icirc:'î', iuml:'ï', ccedil:'ç', rsquo:'’', lsquo:'‘', laquo:'«', raquo:'»', hellip:'…', mdash:'—', ndash:'–', amp:'&', lt:'<', gt:'>', quot:'\"', apos:\"'\", nbsp:' ' };\nconst decode = (s) => String(s || '')\n  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))\n  .replace(/&#(\\d+);/g, (_, d) => String.fromCodePoint(+d))\n  .replace(/&([a-z]+);/gi, (m, n) => ENT[n] !== undefined ? ENT[n] : m);\nconst strip = (s) => decode(String(s).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\nconst norm = (s) => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\nconst toLines = (h) => decode(h\n  .replace(/<(script|style|noscript)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<\\/(p|div|h[1-6]|li|tr|section|ul|ol|table|address)>|<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/t[dh]>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')).split('\\n').map(l => l.replace(/\\s+/g, ' ').trim()).filter(Boolean);\nconst fmtPhone = (raw) => {\n  let d = decodeURIComponent(String(raw)).replace(/\\D/g, '');\n  if (d.startsWith('00228')) d = d.slice(2);\n  if (d.length === 8) d = '228' + d;\n  if (d.startsWith('228') && d.length === 11) return '+228 ' + d.slice(3).replace(/(\\d{2})(?=\\d)/g, '$1 ').trim();\n  return d ? '+' + d : '';\n};\nconst BLOCK = /(goafricaonline\\.com|google\\.|gstatic|googletagmanager|afrikad\\.com|mapitoo\\.com|w3\\.org|schema\\.org|facebook\\.com\\/tr)/i;\n\n\nconst parseFiche = (html, ctx) => {\n  if (html.length < 1500) return { ignore: true, raison: 'page illisible' };\n\n  const h1 = html.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i);\n  const titre = html.match(/<title>([\\s\\S]*?)<\\/title>/i);\n  const nom = strip(h1 ? h1[1] : (titre ? titre[1].split(' - ')[0] : ''));\n  if (!nom) return { ignore: true, raison: 'nom introuvable' };\n\n  const metaDesc = html.match(/<meta[^>]+(?:name|property)=\"(?:og:)?description\"[^>]+content=\"([^\"]*)\"/i)\n                || html.match(/<meta[^>]+content=\"([^\"]*)\"[^>]+(?:name|property)=\"(?:og:)?description\"/i);\n  const description = metaDesc ? decode(metaDesc[1]).trim() : '';\n\n  // Liens\n  const phones = [];\n  let site = '', facebook = '', mapsCoords = '';\n  let waBtn = false, waLinkPhone = '', waLabelPhone = '';\n  const aRe = /<a\\b[^>]*?href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)<\\/a>/gi;\n  let a;\n  while ((a = aRe.exec(html)) !== null) {\n    const href = decode(a[1]).trim();\n    const label = strip(a[2]);\n    if (/^tel:/i.test(href)) {\n      const p = fmtPhone(href.replace(/^tel:/i, ''));\n      if (p && !phones.includes(p)) phones.push(p);\n      const after = strip(html.slice(aRe.lastIndex, aRe.lastIndex + 160)).slice(0, 25);   // ex. « 91 20 43 73 [Whatsapp] »\n      if (p && !waLabelPhone && /^\\W*whats?\\s?app/i.test(after)) waLabelPhone = p;\n      continue;\n    }\n    const mp = href.match(/maps\\/dir\\/\\?api=1&destination=([^&]+)/i);\n    if (mp && !mapsCoords) { mapsCoords = decodeURIComponent(mp[1]); continue; }\n    if (/wa\\.me\\/|whatsapp\\.com/i.test(href)) {   // icône WhatsApp des « canaux externes » de la fiche\n      waBtn = true;\n      const m = href.match(/wa\\.me\\/\\+?(\\d{8,15})/i) || href.match(/[?&]phone=\\+?(\\d{8,15})/i);\n      if (m && !waLinkPhone) waLinkPhone = fmtPhone(m[1]);\n      continue;\n    }\n    if (!/^https?:\\/\\//i.test(href)) continue;\n    if (/facebook\\.com\\//i.test(href) && !/facebook\\.com\\/tr/i.test(href) && !/goafrica/i.test(href)) { if (!facebook) facebook = href; continue; }\n    if (BLOCK.test(href)) continue;\n    if (!site && /site/i.test(label)) site = href;\n  }\n  if (/facebook\\.com\\//i.test(site)) { if (!facebook) facebook = site; site = ''; }\n\n  // Adresse / ville (bloc « Coordonnées »)\n  const lines = toLines(html);\n  const vIdx = lines.findIndex(l => /^\\d+\\s+vues?$/i.test(l));\n  const cIdx = lines.findIndex((l, k) => k >= Math.max(vIdx, 0) && /^Coordonnées$/i.test(l));\n  let addrLines = [], ville = '';\n  if (cIdx >= 0) {\n    for (let k = cIdx + 1; k < Math.min(lines.length, cIdx + 7); k++) {\n      addrLines.push(lines[k]);\n      const m = lines[k].match(/^(.+?)\\s*-\\s*(?:[\\d ]+\\s*-\\s*)?Togo$/i);\n      if (m) { ville = m[1].trim(); break; }\n    }\n    if (!ville) addrLines = [];\n  }\n  const addrOnly = addrLines.slice(0, -1);\n  let quartier = addrOnly.length ? addrOnly[addrOnly.length - 1] : '';\n  quartier = quartier.replace(/\\s*-?\\s*(?:S\\/C\\s*)?(?:\\d+\\s*)?B\\.?P\\.?\\s*\\d*.*$/i, '').trim().slice(0, 80);\n  const garder = !ville || norm(ville).includes(norm(cfg.villeCible));\n  if (!garder) return { ignore: true, raison: 'hors ' + cfg.villeCible };\n\n  // Horaires\n  const hIdx = lines.findIndex(l => /^Nos horaires/i.test(l));\n  const jours = [];\n  if (hIdx >= 0) for (let k = hIdx + 1; k < lines.length && jours.length < 8; k++) {\n    if (/^(Donner votre avis|Soyez le premier)/i.test(lines[k])) break;\n    if (/^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche)/i.test(lines[k])) jours.push(lines[k]);\n  }\n\n  // WhatsApp : 1) bouton WhatsApp de la fiche, 2) numéro marqué « Whatsapp » (HTML puis texte)\n  let waTextPhone = '';\n  if (!waLabelPhone && cIdx >= 0) {\n    const zone = lines.slice(cIdx, cIdx + 25).join(' ');\n    const mw = zone.match(/(\\d[\\d\\s]{6,12}\\d)\\s*[-–(]?\\s*whats?\\s?app/i);\n    if (mw) waTextPhone = fmtPhone(mw[1]);\n  }\n  const whatsapp = waLinkPhone || waLabelPhone || waTextPhone || '';\n  const whatsapp_source = waLinkPhone ? 'bouton WhatsApp de la fiche Go Africa' : (whatsapp ? 'numéro marqué « Whatsapp » sur la fiche Go Africa' : '');\n\n  // Type (heuristique ; l'agent IA pourra le corriger)\n  const n = norm(nom + ' ' + ctx.categorie + ' ' + description);\n  let type = 'Centre de formation';\n  if (/(ecole primaire|\\bepp\\b|groupe scolaire|maternelle|creche)/.test(n)) type = 'École primaire';\n  else if (/(college|lycee|complexe scolaire)/.test(n)) type = 'Collège / Lycée';\n  else if (/(institut superieur|universite|ecole superieure|enseignement superieur)/.test(n)) type = 'Institut supérieur';\n\n  return {\n    id: ctx.id, lien_fiche: ctx.url, categorie: ctx.categorie, nom,\n    adresse: addrOnly.join(', '), quartier, ville: ville || cfg.villeCible,\n    ville_quartier: (quartier ? quartier + ', ' : '') + (ville || cfg.villeCible),\n    telephone: phones[0] || '', telephones_autres: phones.slice(1),\n    site_web: site, facebook,\n    lien_maps: mapsCoords ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapsCoords) : '',\n    description, horaires: jours.join(' | '), type_heuristique: type,\n    whatsapp, whatsapp_source, bouton_whatsapp_gao: waBtn || !!whatsapp\n  };\n};\n\nconst out = [];\nfor (const it of $input.all()) {\n  const ctx = it.json;\n  let html = '';\n  try { html = String(await http({ method: 'GET', url: ctx.url, headers: UA, timeout: 12000, ignoreHttpStatusErrors: true })); } catch (e) {}\n  const f = parseFiche(html, ctx);\n  if (f.ignore) { out.push({ json: { ignore: true, raison: f.raison, lien_fiche: ctx.url } }); await sleep(600); continue; }\n\n  // Recherche web (Tavily)\n  let results = [];\n  if (cfg.tavilyApiKey && !/COLLE/.test(cfg.tavilyApiKey)) {\n    try {\n      const r = await http({ method: 'POST', url: 'https://api.tavily.com/search', json: true, timeout: 15000, ignoreHttpStatusErrors: true,\n        headers: { Authorization: 'Bearer ' + cfg.tavilyApiKey },\n        body: { query: '\"' + f.nom + '\" Lomé Togo directeur fondateur Facebook inscriptions rentrée', search_depth: 'basic', max_results: 8, include_answer: false } });\n      results = Array.isArray(r && r.results) ? r.results : [];\n    } catch (e) {}\n  }\n  // Lecture du site (Jina Reader)\n  let site = '';\n  try { site = String(await http({ method: 'GET', url: 'https://r.jina.ai/' + (f.site_web || f.facebook || f.lien_fiche), timeout: 12000, ignoreHttpStatusErrors: true })); } catch (e) {}\n  site = site.replace(/\\s+/g, ' ').slice(0, 6000);\n  const res = results.map((r, k) => `[${k + 1}] ${r.title || ''} — ${r.url || ''}\\n${String(r.content || '').slice(0, 500)}`).join('\\n\\n');\n  f.contexte_web = 'RÉSULTATS DE RECHERCHE WEB :\\n' + (res || '(aucun résultat)') + '\\n\\nCONTENU DU SITE / PAGE (' + (f.site_web || f.facebook || 'fiche Go Africa') + ') :\\n' + (site || '(illisible)');\n  out.push({ json: f });\n  await sleep(500);\n}\nreturn out;"
+      },
+      "id": "944ab344-1d9a-45ea-99c9-68c2843065d1",
+      "name": "Lire fiche + recherche web",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ne garde que les fiches exploitables (Lomé, lisibles)\nconst all = $input.all();\nconst ok = all.filter(i => !i.json.ignore && !i.json.vide);\nif (!ok.length) {\n  const raisons = [...new Set(all.map(i => i.json.raison).filter(Boolean))].join(', ');\n  throw new Error('Aucune fiche exploitable. Raisons : ' + (raisons || 'inconnues'));\n}\nreturn ok;"
+      },
+      "id": "d9b56d19-3fdd-4f08-98ce-743d107800cb",
+      "name": "Liste des fiches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Établissement : {{ $json.nom }}\nCatégorie Go Africa Online : {{ $json.categorie }}\nAdresse : {{ $json.adresse }} — {{ $json.ville_quartier }}, Togo\nTéléphone : {{ $json.telephone || 'inconnu' }}\nSite web : {{ $json.site_web || 'aucun connu' }}\nFacebook : {{ $json.facebook || 'inconnu' }}\nDescription Go Africa : {{ $json.description || 'aucune' }}\nWhatsApp déjà trouvé sur la fiche Go Africa : {{ $json.whatsapp || 'aucun' }} (bouton WhatsApp sur la fiche : {{ $json.bouton_whatsapp_gao ? 'oui' : 'non' }})\n\n{{ $json.contexte_web }}",
+        "options": {
+          "systemMessage": "=Tu es un agent de recherche commerciale spécialisé dans les écoles et centres de formation de Lomé (Togo). Nous préparons une prospection pour un service d'amélioration de la présence digitale et du parcours d'inscription des établissements.\n\nDate du jour : {{ $now.format('yyyy-MM-dd') }}\n\nMISSION pour l'établissement fourni :\n1. Vérifier qu'il s'agit bien d'un établissement d'enseignement ou de formation (école, collège, lycée, institut, université, académie, centre de formation). Si c'est surtout une entreprise de services, de vente de matériel ou de réparation dont la formation n'est qu'annexe : est_etablissement_formation = false.\n2. Type, EXACTEMENT l'une de ces valeurs : \"École primaire\", \"Collège / Lycée\", \"Centre de formation\", \"Institut supérieur\", \"Autre\".\n3. Décideur (directeur, fondateur, promoteur, DG, directeur des études...) : nom et fonction.\n4. E-mail officiel et page Facebook officielle. WhatsApp : si un numéro WhatsApp t'est déjà fourni (trouvé sur la fiche Go Africa), renvoie-le tel quel dans whatsapp_numero sans le chercher. Sinon, cherche dans le CONTEXTE WEB un numéro WhatsApp (mention « WhatsApp », lien wa.me ou api.whatsapp.com sur le site) ; s'il n'y en a pas, laisse vide. bouton_whatsapp_present = true si un bouton ou lien WhatsApp est vu sur le site ou la page Facebook.\n5. Domaine(s) de formation : 1 à 3 valeurs, EXACTEMENT parmi : Informatique et numérique, Langues, Gestion et management, Comptabilité et finance, Commerce et marketing, Tourisme et hôtellerie, Santé et social, BTP et métiers techniques, Énergie et industrie, Agriculture et environnement, Communication et audiovisuel, Enseignement général, Autre. Choisis selon les formations réellement proposées (le premier = domaine principal).\n\nRÈGLES STRICTES :\n- Appuie-toi UNIQUEMENT sur le CONTEXTE WEB fourni (résultats de recherche + contenu du site). N'invente JAMAIS : une information doit y figurer explicitement, sinon laisse \"\" (ou false).\n- Vérifie qu'il s'agit bien de l'établissement de Lomé (pas d'un homonyme ailleurs). En cas de doute, laisse vide.\n- decideur_confiance : \"haute\" = nom ET fonction explicitement cités sur le site/la page officielle ; \"moyenne\" = source tierce fiable ou page Facebook ; \"faible\" = indice ténu ; \"aucune\" = rien trouvé.\n- decideur_source = URL exacte tirée du contexte.\n- Réponds uniquement avec l'objet JSON demandé.\n\nFORMAT DE SORTIE : réponds UNIQUEMENT avec un objet JSON valide (aucun texte avant ou après, pas de ```), avec exactement ces clés :\n{\"est_etablissement_formation\": \"true|false\", \"type_etablissement\": \"École primaire|Collège / Lycée|Centre de formation|Institut supérieur|Autre\", \"domaines\": \"tableau JSON de 1 à 3 valeurs parmi : Informatique et numérique|Langues|Gestion et management|Comptabilité et finance|Commerce et marketing|Tourisme et hôtellerie|Santé et social|BTP et métiers techniques|Énergie et industrie|Agriculture et environnement|Communication et audiovisuel|Enseignement général|Autre\", \"decideur_nom\": \"texte (ou \\\"\\\" si inconnu)\", \"decideur_fonction\": \"texte (ou \\\"\\\" si inconnu)\", \"decideur_confiance\": \"haute|moyenne|faible|aucune\", \"decideur_source\": \"texte (ou \\\"\\\" si inconnu)\", \"email\": \"texte (ou \\\"\\\" si inconnu)\", \"facebook_url\": \"texte (ou \\\"\\\" si inconnu)\", \"whatsapp_numero\": \"texte (ou \\\"\\\" si inconnu)\", \"bouton_whatsapp_present\": \"true|false\", \"site_web_confirme\": \"texte (ou \\\"\\\" si inconnu)\", \"remarques\": \"texte (ou \\\"\\\" si inconnu)\"}"
+        }
+      },
+      "id": "f4108c27-5410-4ff0-a131-3464e6e27091",
+      "name": "Agent IA 1 – Décideur et contacts",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1904,
+        448
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-5-5",
+          "mode": "id"
+        },
+        "options": {
+          "maxTokensToSample": 2000
+        }
+      },
+      "id": "a59bdad3-752d-4753-b904-afda8458020c",
+      "name": "Claude (A1)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        1824,
+        688
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fusionne la fiche parsée et le résultat de l'Agent 1\nconst parseOut = (o) => { if (!o) return {}; if (typeof o === 'object') return o; const t = String(o); try { return JSON.parse(t); } catch (e) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} } return {}; } };\nreturn $input.all().map((it, i) => {\n  const base = $('Liste des fiches').all()[i].json;\n  const a = parseOut(it.json && it.json.output);\n  return { json: {\n    ...base,\n    a1: a,\n    a1_erreur: it.json && it.json.error ? String(it.json.error.message || it.json.error) : '',\n    est_etablissement_formation: a.est_etablissement_formation !== false,\n    site_web_final: base.site_web || a.site_web_confirme || '',\n    facebook_final: base.facebook || a.facebook_url || ''\n  }};\n});"
+      },
+      "id": "222bb88e-ff4b-414d-9eb4-a8783d3a759e",
+      "name": "Fusion Agent 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Établissement : {{ $json.nom }} ({{ $json.ville_quartier }})\nest_etablissement_formation : {{ $json.est_etablissement_formation }}\nSite web : {{ $json.site_web_final || 'aucun connu' }}\nFacebook : {{ $json.facebook_final || 'inconnu' }}\nType : {{ $json.a1.type_etablissement || $json.type_heuristique }}\nDescription : {{ $json.description || 'aucune' }}\n\n{{ $json.contexte_web }}",
+        "options": {
+          "systemMessage": "=Tu es un agent de veille sur les calendriers d'inscription des écoles et centres de formation de Lomé (Togo).\n\nDate du jour : {{ $now.format('yyyy-MM-dd') }}\n\nSI est_etablissement_formation vaut false : réponds avec des valeurs vides (et false).\n\nMISSION : trouver (1) la prochaine date de rentrée ou de début de session/promotion, (2) si les inscriptions sont actuellement annoncées (affiche, publication récente, « inscriptions ouvertes », « rentrée 2026-2027 »...), (3) très brièvement, frais ou formations phares s'ils sont cités.\n\nRÈGLES STRICTES :\n- Appuie-toi UNIQUEMENT sur le CONTEXTE WEB fourni. N'invente JAMAIS une date : elle doit figurer explicitement dans le contexte.\n- rentree_date au format YYYY-MM-DD. Seul le mois connu : 1er du mois et rentree_precision = \"mois\". Jour exact connu : \"exacte\". Sinon rentree_date \"\" et \"inconnue\".\n- Ignore une annonce périmée (date antérieure à la date du jour moins 30 jours) : inscriptions_annoncees = false.\n- rentree_texte = formulation d'origine ; rentree_source = URL exacte du contexte.\n- Réponds uniquement avec l'objet JSON demandé.\n\nFORMAT DE SORTIE : réponds UNIQUEMENT avec un objet JSON valide (aucun texte avant ou après, pas de ```), avec exactement ces clés :\n{\"rentree_date\": \"texte (ou \\\"\\\" si inconnu)\", \"rentree_precision\": \"exacte|mois|inconnue\", \"rentree_texte\": \"texte (ou \\\"\\\" si inconnu)\", \"rentree_source\": \"texte (ou \\\"\\\" si inconnu)\", \"inscriptions_annoncees\": \"true|false\", \"inscriptions_details\": \"texte (ou \\\"\\\" si inconnu)\", \"remarques\": \"texte (ou \\\"\\\" si inconnu)\"}"
+        }
+      },
+      "id": "c16b61d9-c639-4c43-903a-0de9b3d98d60",
+      "name": "Agent IA 2 – Rentrée et inscriptions",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2384,
+        448
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 8000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-5-5",
+          "mode": "id"
+        },
+        "options": {
+          "maxTokensToSample": 2000
+        }
+      },
+      "id": "a2dab1b4-2338-4f96-9a90-f68daf15ac22",
+      "name": "Claude (A2)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        2304,
+        688
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assemble les enregistrements Airtable (table « Établissements ») et les groupe par lots de 10\nconst parseOut = (o) => { if (!o) return {}; if (typeof o === 'object') return o; const t = String(o); try { return JSON.parse(t); } catch (e) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} } return {}; } };\nconst today = new Date().toISOString().slice(0, 10);\nconst okUrl = (u) => /^https?:\\/\\/[^\\s]+\\.[^\\s]+$/i.test(String(u || '').trim());\nconst okMail = (m) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(m || '').trim());\nconst okDate = (d) => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d));\nconst fmtPhone = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('00228')) d = d.slice(2);\n  if (d.length === 8) d = '228' + d;\n  return d.startsWith('228') && d.length === 11 ? '+228 ' + d.slice(3).replace(/(\\d{2})(?=\\d)/g, '$1 ').trim() : '';\n};\nconst TYPES = ['École primaire', 'Collège / Lycée', 'Centre de formation', 'Institut supérieur', 'Autre'];\n\nconst records = [];\n$input.all().forEach((it, i) => {\n  const f = $('Fusion Agent 1').all()[i].json;\n  const a1 = f.a1 || {};\n  const a2 = parseOut(it.json && it.json.output);\n  const horsCible = f.est_etablissement_formation === false;\n\n  const decideurOk = a1.decideur_nom && ['haute', 'moyenne'].includes(a1.decideur_confiance);\n  const phone = f.telephone;\n  const waGao = f.whatsapp || '';\n  const wa = waGao || fmtPhone(a1.whatsapp_numero);\n  const type = TYPES.includes(a1.type_etablissement) ? a1.type_etablissement : f.type_heuristique;\n\n  let dateRentree = okDate(a2.rentree_date) ? a2.rentree_date : '';\n\n  const notes = [\n    'Import automatique Go Africa Online – ' + today,\n    'Catégorie GAO : ' + f.categorie,\n    f.adresse ? 'Adresse : ' + f.adresse : '',\n    f.horaires ? 'Horaires : ' + f.horaires : '',\n    (f.telephones_autres || []).length ? 'Autres téléphones : ' + f.telephones_autres.join(', ') : '',\n    f.description ? 'Description GAO : ' + f.description : '',\n    wa ? 'WhatsApp : ' + wa + ' (source : ' + (waGao ? f.whatsapp_source : 'site web / recherche web') + ')' : '',\n    horsCible ? '⚠️ Agent IA : ne semble pas être un établissement de formation (à vérifier).' : '',\n    a1.decideur_nom && !decideurOk ? 'Décideur NON confirmé (confiance ' + (a1.decideur_confiance || 'faible') + ') : ' + a1.decideur_nom + (a1.decideur_fonction ? ' – ' + a1.decideur_fonction : '') + (a1.decideur_source ? ' [' + a1.decideur_source + ']' : '') : '',\n    decideurOk && a1.decideur_source ? 'Source décideur (' + a1.decideur_confiance + ') : ' + a1.decideur_source : '',\n    a2.rentree_texte ? 'Rentrée / session : ' + a2.rentree_texte + ' (précision : ' + (a2.rentree_precision || 'inconnue') + (a2.rentree_precision === 'mois' ? ' – date Airtable = 1er du mois, approximative' : '') + ')' : '',\n    a2.inscriptions_details ? 'Inscriptions : ' + a2.inscriptions_details : '',\n    a2.rentree_source ? 'Source rentrée : ' + a2.rentree_source : '',\n    a1.remarques ? 'Remarques agent 1 : ' + a1.remarques : '',\n    a2.remarques ? 'Remarques agent 2 : ' + a2.remarques : ''\n  ].filter(Boolean).join('\\n');\n\n  const DOMS = ['Informatique et numérique', 'Langues', 'Gestion et management', 'Comptabilité et finance', 'Commerce et marketing', 'Tourisme et hôtellerie', 'Santé et social', 'BTP et métiers techniques', 'Énergie et industrie', 'Agriculture et environnement', 'Communication et audiovisuel', 'Enseignement général', 'Autre'];\n  const CATMAP = [[/informatique|bureautique|numerique/, 'Informatique et numérique'], [/langue/, 'Langues'], [/management|leadership|gestion/, 'Gestion et management'], [/comptabilit|finance/, 'Comptabilité et finance'], [/vente|marketing|commerce/, 'Commerce et marketing'], [/tourisme|hotel/, 'Tourisme et hôtellerie'], [/technique|industri|metier/, 'BTP et métiers techniques']];\n  let doms = a1.domaines;\n  if (typeof doms === 'string') doms = doms.split(/[,;|]/).map(s => s.trim());\n  doms = (Array.isArray(doms) ? doms : []).filter(d => DOMS.includes(d)).slice(0, 3);\n  if (!doms.length) {\n    const nc = String(f.categorie || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\n    for (const [re, d] of CATMAP) if (re.test(nc)) { doms.push(d); break; }\n  }\n  const fields = {\n    'Nom': f.nom,\n    'Type': type,\n    'Domaine': doms.length ? doms : undefined,\n    'Statut': horsCible ? 'Hors cible' : 'À auditer',\n    'Ville / Quartier': f.ville_quartier,\n    'Téléphone': phone,\n    'WhatsApp': wa,\n    'E-mail': okMail(a1.email) ? a1.email.trim() : '',\n    'Lien Facebook': okUrl(f.facebook_final) ? f.facebook_final : '',\n    'Site web': okUrl(f.site_web_final) ? f.site_web_final : '',\n    'Lien Google Maps': f.lien_maps,\n    'Source': 'Go Africa Online',\n    'Lien fiche source': f.lien_fiche,\n    'Décideur': decideurOk ? a1.decideur_nom : '',\n    'Fonction': decideurOk ? (a1.decideur_fonction || '') : '',\n    'Bouton WhatsApp présent': (f.bouton_whatsapp_gao || a1.bouton_whatsapp_present === true) ? true : undefined,\n    'Inscriptions annoncées': a2.inscriptions_annoncees === true ? true : undefined,\n    'Date de rentrée / session': dateRentree,\n    'Notes': notes\n  };\n  for (const k of Object.keys(fields)) if (fields[k] === '' || fields[k] === undefined) delete fields[k];\n  records.push({ fields });\n});\n\nconst out = [];\nfor (let k = 0; k < records.length; k += 10) {\n  out.push({ json: { body: { typecast: true, records: records.slice(k, k + 10) }, taille: records.slice(k, k + 10).length } });\n}\nreturn out;"
+      },
+      "id": "489c0226-fa02-487f-8417-9ba1bea0ae54",
+      "name": "Assembler les fiches Airtable",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.airtable.com/v0/YOUR_AIRTABLE_BASE_ID/YOUR_AIRTABLE_TABLE_ETABLISSEMENTS_ID",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "570b0e58-720b-4186-91e4-4d0d0919e9a7",
+      "name": "Créer dans Airtable",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2864,
+        448
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Récapitulatif de l'exécution\nlet created = 0, errors = [];\nfor (const it of $input.all()) {\n  if (Array.isArray(it.json.records)) created += it.json.records.length;\n  else if (it.json.error) errors.push(String((it.json.error.message || it.json.error)).slice(0, 300));\n}\nreturn [{ json: {\n  fiches_creees_dans_airtable: created,\n  lots_en_erreur: errors.length,\n  erreurs: errors,\n  conseil: created ? 'Ouvre la vue « Statut = À auditer » dans Airtable. Les fiches « Hors cible » sont à contrôler rapidement.' : 'Aucune création : consulte les erreurs ci-dessus.'\n}}];"
+      },
+      "id": "a8bf0d98-2410-4576-8ae8-0e8d225a99c7",
+      "name": "Résumé",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3088,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Collecte (par petits lots)\nPart de la page parent « Formations, éducation », ajoute les catégories découvertes à ta liste, lit les pages de catégories **3 par 3**. Le HTML n'est jamais conservé : seuls les liens de fiches sortent (évite « execution data too large »). Dédoublonne et ignore les fiches déjà dans Airtable.\n⚙️ Réglages dans **Config**.",
+        "height": 210,
+        "width": 700,
+        "color": 7
+      },
+      "id": "950d2770-4023-4ff4-b84b-e5d7c340e71f",
+      "name": "Note 20",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Fiche + recherche web (1 par 1)\nTélécharge la fiche, extrait nom / adresse / quartier / téléphones / site / GPS / horaires, écarte les fiches hors Lomé, puis fait une recherche Tavily et lit le site (Jina). Sort un « contexte web » léger.",
+        "height": 210,
+        "width": 480,
+        "color": 4
+      },
+      "id": "bdd7760d-1cd2-442f-b737-404183b4b452",
+      "name": "Note 21",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Agents IA (Claude)\n**Agent 1** : lieu de formation ? type, décideur + fonction (confiance + source), e-mail, Facebook, WhatsApp.\n**Agent 2** : date de rentrée, inscriptions annoncées.\nRien d'inventé : source obligatoire, sinon champ vide.",
+        "height": 210,
+        "width": 700,
+        "color": 6
+      },
+      "id": "4f2147d9-12a7-4f20-8a8e-2dfd866fb671",
+      "name": "Note 22",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Airtable\nCréation par lots de 10 dans « Établissements » (Statut = À auditer, Source = Go Africa Online). Fiches hors cible : Statut = Hors cible.",
+        "height": 210,
+        "width": 520,
+        "color": 5
+      },
+      "id": "3f0cc630-c2f2-4a4b-a60a-20d366ba6294",
+      "name": "Note 23",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2208,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ▶️ Avant de lancer\n1. Credentials : **Airtable** (token) et **Anthropic** (nœuds « Claude (A1) » et « Claude (A2) »).\n2. Clé **Tavily** (gratuite, tavily.com) dans le nœud **Config** (`tavilyApiKey`).\n3. Premier lancement en **mode test** (limiteTotale = 10), puis `limiteTotale: 0`.\n\nLe nœud « Lire fiche + recherche web » utilise le Code node pour appeler le web : n8n doit autoriser `this.helpers.httpRequest` (par défaut oui).",
+        "height": 230,
+        "width": 800,
+        "color": 3
+      },
+      "id": "c9be13c6-e140-4b1c-9c7a-acf8b20cc664",
+      "name": "Note 24",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        896
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Claude (A1)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent IA 1 – Décideur et contacts",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude (A2)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent IA 2 – Rentrée et inscriptions",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Démarrer": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Lire fiches existantes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire fiches existantes": {
+      "main": [
+        [
+          {
+            "node": "Compacter existants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compacter existants": {
+      "main": [
+        [
+          {
+            "node": "Construire les pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construire les pages": {
+      "main": [
+        [
+          {
+            "node": "Boucle catégories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire page catégorie": {
+      "main": [
+        [
+          {
+            "node": "Boucle catégories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dédupliquer les fiches": {
+      "main": [
+        [
+          {
+            "node": "Boucle fiches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire fiche + recherche web": {
+      "main": [
+        [
+          {
+            "node": "Boucle fiches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liste des fiches": {
+      "main": [
+        [
+          {
+            "node": "Agent IA 1 – Décideur et contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent IA 1 – Décideur et contacts": {
+      "main": [
+        [
+          {
+            "node": "Fusion Agent 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fusion Agent 1": {
+      "main": [
+        [
+          {
+            "node": "Agent IA 2 – Rentrée et inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent IA 2 – Rentrée et inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Assembler les fiches Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assembler les fiches Airtable": {
+      "main": [
+        [
+          {
+            "node": "Créer dans Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer dans Airtable": {
+      "main": [
+        [
+          {
+            "node": "Résumé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Boucle catégories": {
+      "main": [
+        [
+          {
+            "node": "Dédupliquer les fiches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire page catégorie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Boucle fiches": {
+      "main": [
+        [
+          {
+            "node": "Liste des fiches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire fiche + recherche web",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "7ab9c53a-79aa-48db-b247-425c7a838365",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [],
+  "id": "",
+  "tags": []
+}

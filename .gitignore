@@ -1,0 +1,19 @@
+# Environnement & secrets
+
+.env .env.local .env.\*.local \*.pem \*.key secrets/ credentials/
+
+# Exports n8n bruts / locaux (contenant parfois des IDs ou clés)
+
+\*.local.json *-credentials.json n8n-backup*/
+
+# Node.js / Dépendances front-end (demo-ui)
+
+node_modules/ npm-debug.log\* yarn-debug.log\* yarn-error.log\* pnpm-debug.log\* dist/ build/
+
+# Données de test sensibles ou exports CRM réels
+
+*.csv !examples/*.csv \*.xlsx tmp/ logs/ \*.log
+
+# Système & éditeurs
+
+.DS_Store Thumbs.db .vscode/ .idea/ \*.swp

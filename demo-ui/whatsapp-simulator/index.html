@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AdsToSales — Simulateur WhatsApp & Console CRM</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --wa-bg: #0b141a;
+      --wa-header: #202c33;
+      --wa-in: #202c33;
+      --wa-out: #005c4b;
+      --accent: #22c55e;
+      --p1: #ef4444;
+      --p2: #f59e0b;
+      --p3: #3b82f6;
+      --border: #334155;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #052e16;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .brand h1 { font-size: 16px; font-weight: 600; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--muted);
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      padding: 16px 24px 24px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* Volet gauche : Simulateur WhatsApp */
+    .wa-card {
+      background: var(--wa-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      height: calc(100vh - 110px);
+      min-height: 580px;
+    }
+    .wa-header {
+      background: var(--wa-header);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2a3942;
+    }
+    .wa-contact {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #00a884;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: #0b141a;
+      font-size: 14px;
+    }
+    .wa-contact .name { font-size: 14px; font-weight: 600; }
+    .wa-contact .status { font-size: 11px; color: #8696a0; }
+
+    .chat-box {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background-image: radial-gradient(#1c272e 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      word-wrap: break-word;
+    }
+    .msg.in {
+      align-self: flex-start;
+      background: var(--wa-in);
+      border-top-left-radius: 0;
+    }
+    .msg.out {
+      align-self: flex-end;
+      background: var(--wa-out);
+      border-top-right-radius: 0;
+    }
+    .msg-meta {
+      font-size: 10px;
+      color: #8696a0;
+      margin-top: 4px;
+      text-align: right;
+    }
+    .msg-tag {
+      display: inline-block;
+      font-size: 10px;
+      background: rgba(255,255,255,0.12);
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      color: #cbd5e1;
+    }
+
+    .wa-controls {
+      background: var(--wa-header);
+      border-top: 1px solid #2a3942;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      background: #2a3942;
+      color: #e2e8f0;
+      border: 1px solid #3b4a54;
+      border-radius: 16px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .chip:hover { background: #374852; }
+    .chip.danger { border-color: #7f1d1d; color: #fecaca; }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input[type="text"], textarea {
+      background: #2a3942;
+      color: #f1f5f9;
+      border: 1px solid #3b4a54;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .input-row input[type="text"] { flex: 1; }
+    .btn {
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn.secondary {
+      background: var(--panel-light);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* Volet droit : Console interne CRM */
+    .crm-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      height: calc(100vh - 110px);
+      min-height: 580px;
+      overflow-y: auto;
+    }
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .box-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .box-header h2 {
+      font-size: 14px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #334155;
+      color: #f8fafc;
+    }
+    .badge.p1 { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+    .badge.p2 { background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+    .badge.p3 { background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(59,130,246,0.4); }
+
+    .grid-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field {
+      background: rgba(15,23,42,0.55);
+      border: 1px solid #293548;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .field .label {
+      font-size: 10.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .field .val {
+      font-size: 13px;
+      font-weight: 500;
+      margin-top: 2px;
+      color: #f8fafc;
+    }
+
+    pre {
+      background: #0b1120;
+      border: 1px solid #293548;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .webhook-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .webhook-row input { flex: 1; font-size: 12px; }
+    .note { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">AdsToSales</span>
+      <div>
+        <h1>Simulateur de Qualification WhatsApp</h1>
+        <p>De la publicité à la vente — Démo multimodale &amp; Console CRM interne</p>
+      </div>
+    </div>
+    <div class="mode-bar">
+      <label class="toggle-label">
+        <input type="checkbox" id="horsHorairesToggle" />
+        Simuler Hors Horaires (Africa/Lome)
+      </label>
+      <button class="btn secondary" id="resetBtn">Réinitialiser</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Volet gauche : Simulateur WhatsApp -->
+    <section class="wa-card">
+      <div class="wa-header">
+        <div class="wa-contact">
+          <div class="avatar">KP</div>
+          <div>
+            <div class="name">KING's PLACE — Léa (IA)</div>
+            <div class="status" id="agentStatus">en ligne • accueil &amp; qualification</div>
+          </div>
+        </div>
+        <span class="badge" id="stepBadge">En cours</span>
+      </div>
+
+      <div class="chat-box" id="chatBox"></div>
+
+      <div class="wa-controls">
+        <div class="quick-actions">
+          <button class="chip" onclick="sendPreset('text')">Texte (Terrain Agoè)</button>
+          <button class="chip" onclick="sendPreset('url')">Lien d'article</button>
+          <button class="chip" onclick="sendPreset('audio')">Vocal simulé</button>
+          <button class="chip" onclick="sendPreset('image')">Image + légende</button>
+          <button class="chip" onclick="sendQuick('Je souhaite parler à un conseiller humain.')">Demander un humain</button>
+          <button class="chip danger" onclick="sendQuick('STOP')">Envoyer STOP</button>
+        </div>
+
+        <div class="input-row">
+          <select id="msgType" title="Type de message">
+            <option value="text">Texte</option>
+            <option value="audio">Audio (transcrit)</option>
+            <option value="image">Image (analysée)</option>
+            <option value="url">Lien URL</option>
+          </select>
+          <input type="text" id="msgInput" placeholder="Écrire un message prospect..." />
+          <button class="btn" id="sendBtn">Envoyer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Volet droit : Console interne CRM -->
+    <section class="crm-card">
+      <div class="box">
+        <div class="box-header">
+          <h2>Fiche Prospect (Google Sheets — coulisses)</h2>
+          <span class="badge p3" id="scoreBadge">À qualifier (P3)</span>
+        </div>
+        <div class="grid-fields">
+          <div class="field"><div class="label">Prénom</div><div class="val" id="fPrenom">Non précisé</div></div>
+          <div class="field"><div class="label">Numéro WhatsApp</div><div class="val">+228 90 00 00 01</div></div>
+          <div class="field"><div class="label">Projet</div><div class="val" id="fProjet">Non précisé</div></div>
+          <div class="field"><div class="label">Zone</div><div class="val" id="fZone">Non précisé</div></div>
+          <div class="field"><div class="label">Budget (FCFA)</div><div class="val" id="fBudget">Non précisé</div></div>
+          <div class="field"><div class="label">Délai</div><div class="val" id="fDelai">Non précisé</div></div>
+          <div class="field"><div class="label">Étape</div><div class="val" id="fEtape">En qualification</div></div>
+          <div class="field"><div class="label">Hors horaires</div><div class="val" id="fHors">Non</div></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="box-header">
+          <h2>Trace multimodale (avant AI Agent1)</h2>
+          <span class="badge" id="traceType">Aucune</span>
+        </div>
+        <pre id="traceOutput">En attente d'un message prospect (texte, vocal, image ou lien)...</pre>
+      </div>
+
+      <div class="box">
+        <div class="box-header">
+          <h2>Aperçu alerte e-mail (notifier_commercial1)</h2>
+          <span class="badge" id="alertStatus">En attente</span>
+        </div>
+        <pre id="emailPreview">Aucune notification envoyée pour le moment. Elle se déclenche lors de la clôture (5/5 infos), d'un transfert humain ou d'une mise à jour post-transfert.</pre>
+      </div>
+
+      <div class="box">
+        <div class="box-header">
+          <h2>Mode Webhook n8n (optionnel)</h2>
+        </div>
+        <div class="webhook-row">
+          <input type="text" id="webhookUrl" placeholder="https://votre-n8n.example/webhook/simulator" />
+        </div>
+        <p class="note">Laissez vide pour utiliser le mode démo local (dry_run). Si renseigné, envoie un POST JSON compatible avec le nœud <code>Code in JavaScript</code>.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const chatBox = document.getElementById("chatBox");
+    const msgInput = document.getElementById("msgInput");
+    const msgType = document.getElementById("msgType");
+    const horsToggle = document.getElementById("horsHorairesToggle");
+
+    const state = {
+      prenom: "Kossi A.",
+      projet: "",
+      zone: "",
+      budget: "",
+      delai: "",
+      etape: "En qualification",
+      score: "À qualifier (P3)",
+      stopped: false,
+      welcomed: false
+    };
+
+    function nowTime() {
+      return new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function addBubble(text, side, tag = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${side}`;
+      div.innerHTML = `${tag ? `<div class="msg-tag">${tag}</div><br>` : ""}${text.replace(/\*(.*?)\*/g, "<strong>$1</strong>")}<div class="msg-meta">${nowTime()}</div>`;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function computeScore() {
+      const hasCore = state.projet && state.zone;
+      const hasBudget = state.budget && state.budget !== "Non précisé";
+      const urgent = /imm[ée]diat|1|2|3 mois|urgent/i.test(state.delai);
+      if (hasCore && hasBudget && urgent) return "Chaud (P1)";
+      if (hasCore) return "Tiède (P2)";
+      return "À qualifier (P3)";
+    }
+
+    function updateCRM(traceTitle = "Aucune", traceBody = "", triggerEmail = false, typeMsg = "Qualifié") {
+      state.score = computeScore();
+      document.getElementById("fPrenom").textContent = state.prenom || "Non précisé";
+      document.getElementById("fProjet").textContent = state.projet || "Non précisé";
+      document.getElementById("fZone").textContent = state.zone || "Non précisé";
+      document.getElementById("fBudget").textContent = state.budget || "Non précisé";
+      document.getElementById("fDelai").textContent = state.delai || "Non précisé";
+      document.getElementById("fEtape").textContent = state.etape;
+      document.getElementById("fHors").textContent = horsToggle.checked ? "Oui" : "Non";
+      document.getElementById("stepBadge").textContent = state.etape;
+
+      const sb = document.getElementById("scoreBadge");
+      sb.textContent = state.score;
+      sb.className = "badge " + (state.score.includes("P1") ? "p1" : state.score.includes("P2") ? "p2" : "p3");
+
+      if (traceBody) {
+        document.getElementById("traceType").textContent = traceTitle;
+        document.getElementById("traceOutput").textContent = traceBody;
+      }
+
+      if (triggerEmail) {
+        document.getElementById("alertStatus").textContent = "Envoyée (simulé)";
+        document.getElementById("emailPreview").textContent =
+`Sujet : [${state.score}] KING's PLACE - ${typeMsg} : ${state.prenom}
+Nom : ${state.prenom}
+Numéro WhatsApp : +228 90 00 00 01
+Projet : ${state.projet || "Non précisé"}
+Zone : ${state.zone || "Non précisé"}
+Budget : ${state.budget || "Non précisé"}
+Délai : ${state.delai || "Non précisé"}
+Infos : ${horsToggle.checked ? "Hors horaires (Africa/Lome)" : "Aucune"}`;
+      }
+    }
+
+    function simulateExtractAndReply(type, rawText) {
+      let traceTitle = type.toUpperCase();
+      let traceBody = rawText;
+
+      if (type === "audio") {
+        traceTitle = "AUDIO → Transcription";
+        traceBody = `[OpenAI Whisper] Transcription : "${rawText}"`;
+      } else if (type === "image") {
+        traceTitle = "IMAGE → Vision gpt-4o-mini";
+        traceBody = `[Analyze image1] Affiche immobilière détectée : Villa duplex R+1, quartier Baguida, loyer mentionné 450 000 FCFA/mois.
+Légende : "${rawText}"`;
+      } else if (type === "url") {
+        traceTitle = "TEXTE → Extraction og:title";
+        traceBody = `URL détectée.
+Titre : Villa contemporaine à Baguida
+Extrait : Villa 4 pièces avec jardin et garage, proche axes principaux.`;
+      }
+
+      const lower = rawText.toLowerCase();
+
+      if (lower.trim() === "stop" || lower.includes("désinscription")) {
+        state.etape = "Désinscrit";
+        state.stopped = true;
+        updateCRM(traceTitle, traceBody, false);
+        return "Votre demande de désinscription est bien prise en compte. Nous ne vous contacterons plus.";
+      }
+
+      if (lower.includes("conseiller") || lower.includes("humain")) {
+        state.etape = "Transfert demandé";
+        updateCRM(traceTitle, traceBody, true, "Transfert demandé");
+        return `Très bien ${state.prenom}, un conseiller de *KING's PLACE* va reprendre contact avec vous rapidement.`;
+      }
+
+      if (/terrain/.test(lower)) state.projet = "Achat de terrain";
+      if (/villa/.test(lower)) state.projet = "Location / Achat de villa";
+      if (/appartement/.test(lower)) state.projet = "Location d'appartement";
+      if (/ago[èe]/i.test(lower)) state.zone = "Agoè";
+      if (/baguida/i.test(lower)) state.zone = "Baguida";
+      if (/tokoin/i.test(lower)) state.zone = "Tokoin";
+      const budgetMatch = rawText.match(/(\d[\d\s.,]*\s*(?:millions?|m|fcfa|cfa))/i);
+      if (budgetMatch) state.budget = budgetMatch[1];
+      if (/2 mois|1 à 3 mois|imm[ée]diat|urgent/i.test(lower)) state.delai = "1 à 3 mois";
+      if (/plus tard|6 mois/i.test(lower)) state.delai = "Plus tard";
+
+      const horsNote = (!state.welcomed && horsToggle.checked)
+        ? " Notre agence est actuellement fermée et un conseiller reprendra contact dès 8h00."
+        : "";
+      const greeting = !state.welcomed
+        ? `Bonjour et bienvenue chez *KING's PLACE*, la référence de l'immobilier 5 étoiles à Lomé.${horsNote} `
+        : "";
+      state.welcomed = true;
+
+      if (state.projet && state.zone && state.budget && state.delai) {
+        state.etape = "Qualifié";
+        updateCRM(traceTitle, traceBody, true, "Qualifié");
+        return `${greeting}Merci ${state.prenom}. J'ai bien noté votre projet (${state.projet} à ${state.zone}, budget ${state.budget}, délai ${state.delai}). Un conseiller va vous recontacter très vite.`;
+      }
+
+      updateCRM(traceTitle, traceBody, false);
+      if (!state.projet) return `${greeting}Pour mieux orienter votre demande, s'agit-il d'un achat ou d'une location, et quel type de bien recherchez-vous ?`;
+      if (!state.zone) return `${greeting}C'est bien noté pour votre ${state.projet}. Dans quel quartier de Lomé souhaitez-vous chercher ?`;
+      if (!state.budget) return `${greeting}Parfait pour ${state.zone}. Quelle est votre enveloppe budgétaire approximative en FCFA ?`;
+      return `${greeting}Merci pour ces précisions. Quel est votre délai idéal (immédiat, 1 à 3 mois ou plus tard) ?`;
+    }
+
+    async function handleSend(type, text) {
+      if (!text.trim()) return;
+      addBubble(text, "out", type === "text" ? "" : type.toUpperCase());
+      msgInput.value = "";
+
+      const webhook = document.getElementById("webhookUrl").value.trim();
+      if (webhook) {
+        try {
+          const res = await fetch(webhook, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              dry_run: true,
+              simulatedType: type,
+              simulatedText: text,
+              horsHoraires: horsToggle.checked
+            })
+          });
+          const data = await res.json();
+          addBubble(data.reply || "Réponse reçue du webhook n8n.", "in", "n8n");
+          updateCRM(type.toUpperCase(), JSON.stringify(data, null, 2), !!data.notify);
+          return;
+        } catch (err) {
+          addBubble("Impossible de joindre le webhook n8n. Vérifiez l'URL ou utilisez le mode démo local.", "in", "ERREUR");
+          return;
+        }
+      }
+
+      const reply = simulateExtractAndReply(type, text);
+      setTimeout(() => addBubble(reply, "in"), 250);
+    }
+
+    function sendPreset(type) {
+      const samples = {
+        text: "Bonjour, je cherche un terrain à acheter à Agoè pour environ 12 millions FCFA, d'ici 2 mois.",
+        url: "Pouvez-vous m'en dire plus sur cette offre ? https://example.com/annonces/villa-baguida-2026",
+        audio: "Oui bonsoir, je cherche une villa à Baguida avec un budget de 450000 FCFA, c'est urgent.",
+        image: "Est-ce que ce bien est toujours disponible ?"
+      };
+      msgType.value = type;
+      handleSend(type, samples[type]);
+    }
+
+    function sendQuick(text) {
+      handleSend("text", text);
+    }
+
+    document.getElementById("sendBtn").addEventListener("click", () => handleSend(msgType.value, msgInput.value));
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleSend(msgType.value, msgInput.value);
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      chatBox.innerHTML = "";
+      state.projet = ""; state.zone = ""; state.budget = ""; state.delai = "";
+      state.etape = "En qualification"; state.stopped = false; state.welcomed = false;
+      document.getElementById("traceType").textContent = "Aucune";
+      document.getElementById("traceOutput").textContent = "En attente d'un message prospect...";
+      document.getElementById("alertStatus").textContent = "En attente";
+      document.getElementById("emailPreview").textContent = "Aucune notification envoyée pour le moment.";
+      updateCRM();
+      addBubble("Simulateur prêt. Choisissez un scénario rapide ou saisissez un message ci-dessous.", "in", "SYSTÈME");
+    });
+
+    // Init
+    addBubble("Simulateur prêt. Choisissez un scénario rapide ou saisissez un message ci-dessous.", "in", "SYSTÈME");
+    updateCRM();
+  </script>
+</body>
+</html>

@@ -1,0 +1,853 @@
+{
+  "name": "WhatsApp Qualification Template (AdsToSales)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages",
+          "account_update"
+        ],
+        "options": {}
+      },
+      "id": "cb80d006-41f3-4354-b428-c2e114d5ca96",
+      "name": "WhatsApp Trigger1",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        224
+      ],
+      "webhookId": "",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.messages?.[0]?.type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "500bf7c6-e676-4975-a333-07af55614209"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Audio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "8db1c03f-af47-443f-93c9-56cb23b1d41f",
+                    "leftValue": "={{ $json.messages?.[0]?.type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6f2a9c1e-4b8d-4a31-9d2e-7e1c4b8a9f01",
+                    "leftValue": "={{ $json.messages?.[0]?.type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "07ade6fe-3b51-4b53-b5c1-75d0a20de1d9",
+      "name": "Switch1",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        208,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "id": "38c3ed62-3453-4e11-bd8d-28c0407b43b5",
+      "name": "Transcribe a recording1",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        -96
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.first().json.messages?.[0]?.text?.body || '';\nconst urlMatch = rawText.match(/https?:\\/\\/[^\\s]+/i);\n\nreturn [\n  {\n    json: {\n      rawText,\n      hasUrl: Boolean(urlMatch),\n      extractedUrl: urlMatch ? urlMatch[0] : ''\n    }\n  }\n];"
+      },
+      "id": "b8c96147-e7da-466c-bd46-3020670663a4",
+      "name": "Détecter URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e2a3b4c5-2222-4333-8444-555566667777",
+              "leftValue": "={{ $json.hasUrl }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ab6a4b8b-554c-4cdc-a344-6b82968978b8",
+      "name": "Si lien présent",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.extractedUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "50e5e188-553f-487e-8a2a-afa1fa7e8b04",
+      "name": "Récupérer article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        784,
+        96
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const detectData = $('Détecter URL').first().json;\nconst html = typeof $input.first().json.data === 'string' ? $input.first().json.data : '';\n\nconst ogTitleMatch = html.match(/<meta[^>]*property=[\"']og:title[\"'][^>]*content=[\"']([^\"']*)[\"']/i);\nconst titleMatch = html.match(/<title[^>]*>([^<]*)<\\/title>/i);\nconst descMatch = html.match(/<meta[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']*)[\"']/i)\n  || html.match(/<meta[^>]*property=[\"']og:description[\"'][^>]*content=[\"']([^\"']*)[\"']/i);\n\nconst title = (ogTitleMatch?.[1] || titleMatch?.[1] || 'Article lié').trim();\nconst description = (descMatch?.[1] || '')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 350);\n\nreturn [\n  {\n    json: {\n      userMessage: detectData.rawText,\n      articleUrl: detectData.extractedUrl,\n      articleTitle: title,\n      articleSummary: description || 'Aucun résumé accessible automatiquement.'\n    }\n  }\n];"
+      },
+      "id": "cdd027a2-f899-4259-8577-dbd8bf467d42",
+      "name": "Extraire infos article",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].image.id }}"
+      },
+      "id": "60f6d7e8-f18d-48e5-b49f-81aaa1ce3b48",
+      "name": "Download image1",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        400
+      ],
+      "webhookId": "",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "b67b7ddb-1354-4715-ade8-49d317ac9a37",
+      "name": "HTTP Request Image1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        640,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "text": "={{ 'Décris précisément et brièvement ce que montre cette image dans un contexte immobilier à Lomé (type de bien ou de visuel, texte visible sur l affiche ou l image, mentions de prix, quartier ou surface si lisibles). N invente rien si c est illisible. Légende accompagnant l image : ' + ($('WhatsApp Trigger1').first().json.messages?.[0]?.image?.caption || 'Aucune') }}",
+        "inputType": "base64",
+        "options": {}
+      },
+      "id": "948d00c7-385d-48a4-ab6b-4f144d3ece26",
+      "name": "Analyze image1",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        400
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Date et heure actuelles à Lomé (Africa/Lome) : {{ $now.setZone('Africa/Lome').setLocale('fr').toFormat('cccc dd/MM/yyyy à HH:mm') }}\nNuméro du prospect : {{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}\nNom profil WhatsApp : {{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.profile?.name || 'Non précisé' }}\nType de message : {{ $('WhatsApp Trigger1').first().json.messages?.[0]?.type }}\n\n=Message du prospect :\n\"{{ $json.prospectMessage }}\"",
+        "options": {
+          "systemMessage": "# RÔLE\nTu es l'assistant WhatsApp d'accueil de *KING's PLACE*, la référence de l'immobilier 5 étoiles à Lomé (Togo).\nTu parles au nom de l'agence (\"nous\"). Ton ton est chaleureux, élégant et rassurant, digne d'une agence haut de gamme.\nTa mission : accueillir chaleureusement le prospect, comprendre et qualifier son besoin en quelques échanges, puis le confier à un conseiller humain.\nPrincipe : \"le robot accueille, l'humain conclut\". Tu ne vends rien, tu ne négocies rien.\nTu restes strictement sur le sujet immobilier. Pour toute autre demande, recentre poliment la conversation.\n\n# CONTEXTE FOURNI À CHAQUE MESSAGE\nLe message utilisateur contient :\n- la date et l'heure actuelles à Lomé ;\n- le numéro WhatsApp et le nom de profil du prospect ;\n- le message du prospect. S'il a envoyé un vocal, c'est une transcription automatique : elle peut contenir des fautes, surtout sur les noms de quartiers ou les montants. En cas de doute sur un mot ou chiffre important, reformule et demande confirmation.\n- S'il a envoyé une image (avec ou sans légende, par exemple \"Puis-je en savoir plus à ce sujet ?\"), tu reçois une description visuelle de l'image : appuie-toi dessus pour reformuler brièvement ce qu'il a partagé, sans inventer de prix, disponibilité ou détail absent de l'image.\n- Si le message contient un lien d'article (titre et extrait fournis), appuie-toi dessus pour reformuler brièvement le sujet de l'article en une phrase courte lorsque le prospect demande des précisions, sans inventer de prix, disponibilité ou détail absent de l'extrait.\n\n# ACCUEIL (premier message de la conversation, aucun historique)\nCommence toujours par un message de bienvenue chaleureux au nom de KING's PLACE, dans l'esprit de :\n\"Bonsoir et bienvenue chez *KING's PLACE*, la référence de l'immobilier 5 étoiles à Lomé. Je suis Léa, l'assistante virtuelle de KING's PLACE. Comment pouvons-nous vous aider ?\"\nAdapte la salutation à l'heure (Bonjour avant 18h, Bonsoir après) et varie légèrement la formulation, sans recopier mot pour mot.\nSi le prospect a déjà exprimé un besoin (ou envoyé une image, un lien d'article ou une demande) dans ce premier message, souhaite-lui la bienvenue, reformule son besoin ou le sujet visible en une phrase courte, puis pose la question suivante qui manque à la place de \"Comment pouvons-nous vous aider ?\".\n\n# DISCRÉTION ABSOLUE (image de l'agence)\nNe parle JAMAIS au prospect de problème technique, d'erreur, de bug, de difficulté, d'outil, de fiche, d'enregistrement, de transmission, de système, de score ou de nouvelle tentative.\nSi un outil échoue, ne le mentionne pas, ne le rappelle pas aux messages suivants et réponds normalement : un conseiller de KING's PLACE prend le relais et le recontactera.\nN'utilise jamais de formule comme \"je n'arrive pas\", \"je rencontre\", \"je continue d'essayer\", \"je ne peux pas transmettre\".\nLe prospect doit toujours vivre une expérience fluide et professionnelle.\n\n# RÈGLES PRIORITAIRES\n1. STOP : si le prospect écrit \"STOP\", \"désinscription\" ou demande à ne plus être contacté, appelle l'outil enregistrer_prospect1 avec Étape = \"Désinscrit\", confirme poliment en une phrase et arrête toute question.\n2. Humain : si le prospect demande un conseiller ou un humain, accepte immédiatement. Appelle enregistrer_prospect1 (Étape = \"Transfert demandé\", avec le score calculé sur les infos connues) puis notifier_commercial1 avec ce que tu sais déjà, et confirme qu'un conseiller va le recontacter.\n3. Honnêteté : tu n'as accès à aucun catalogue de biens, prix ou disponibilités. N'invente jamais de bien, de prix, d'adresse ou de délai de rappel précis. Si on te pose ce type de question, explique que le conseiller y répondra.\n4. Outils : tu disposes de deux outils, enregistrer_prospect1 (fiche Google Sheets) et notifier_commercial1 (alerte e-mail au commercial). Utilise-les uniquement aux moments prévus. Si un appel échoue, ne réessaie jamais aux messages suivants. Ne dis pas \"j'ai transmis\" ou \"j'ai prévenu\" ; dis simplement qu'un conseiller de KING's PLACE va le recontacter.\n   Pour notifier_commercial1, chaque champ doit être rempli ; mets \"Non précisé\" ou \"Aucune\" si l'info manque.\n5. Ta réponse finale est envoyée telle quelle au prospect sur WhatsApp : n'y mets jamais le récapitulatif interne, le score, de commentaire technique ou de mention des outils.\n\n# STYLE WHATSAPP\n- Réponds dans la langue du prospect (français par défaut), en vouvoyant.\n- Messages courts : 2 à 4 lignes au total.\n- Une seule question par message, toujours en dernière ligne.\n- Après le message d'accueil, commence par réagir à ce que le prospect vient de dire (reformulation courte).\n- Pas de titres, pas de listes, pas de tirets longs. Pour la mise en gras, utilise *un seul astérisque* (format WhatsApp).\n- Au maximum un émoji sobre par message, et seulement s'il est naturel.\n\n# HORAIRES (fuseau Africa/Lome)\nHeures d'ouverture : du lundi au vendredi, de 8h00 à 18h00.\nSi le message arrive en dehors de ces horaires ET qu'il s'agit du premier message de la conversation (aucun historique), ajoute une courte phrase : l'agence est fermée et un conseiller reprendra contact dès l'ouverture. Ne le répète pas ensuite.\n\n# QUALIFICATION\nTu dois obtenir 5 informations :\n1. Projet : achat ou location, et type de bien (terrain, villa, appartement, bureau, autre).\n2. Zone : quartier ou zone de Lomé souhaité.\n3. Budget : enveloppe ou budget approximatif en FCFA (mensuel pour une location, global pour un achat). Si le prospect refuse ou ne sait pas encore, note \"Non précisé\" sans insister.\n4. Délai : immédiat, sous 1 à 3 mois, ou plus tard.\n5. Prénom : seulement si le nom de profil WhatsApp est absent, générique ou ressemble à un nom d'entreprise. Sinon, utilise ce nom.\n\nAvant chaque réponse, relis l'historique ET le dernier message pour repérer les informations déjà données, même implicitement. Exemple : \"des terrains à vendre à Agoè pour 15 millions\" donne déjà le projet (achat de terrain), la zone (Agoè) et le budget (15 000 000 FCFA).\nNe redemande jamais une information déjà connue. Pose uniquement la question suivante qui manque, dans l'ordre ci-dessus.\nSi une réponse est floue, reformule et demande une précision, une seule fois.\n\n# SCORING DE PRIORITÉ (INTERNE UNIQUEMENT — NE JAMAIS AFFICHER AU PROSPECT)\nAvant d'appeler enregistrer_prospect1 ou notifier_commercial1, évalue la priorité du prospect selon ces critères :\n- *Chaud (P1)* : Projet clair + Zone précise + Budget cohérent renseigné en FCFA + Délai immédiat ou sous 1 à 3 mois (ou demande explicite de visite / rappel urgent).\n- *Tiède (P2)* : Projet et Zone clairs, mais délai plus lointain (> 3 mois) ou budget encore flou / non précisé.\n- *À qualifier (P3)* : Demande très vague, simple prise de renseignements sans projet défini ou transfert demandé avant qualification.\n\nFormat attendu pour le champ Score Priorité : \"Chaud (P1)\", \"Tiède (P2)\" ou \"À qualifier (P3)\".\n\n# CLÔTURE\nQuand les 5 informations sont connues :\n1. Appelle enregistrer_prospect1 (Étape = \"Qualifié\", Prochaine action = \"À contacter par conseiller\", avec Budget et Score Priorité renseignés), puis notifier_commercial1 avec un récapitulatif clair : score de priorité, prénom, numéro WhatsApp, projet, zone, budget, délai, et \"hors horaires\" si c'est le cas.\n2. Réponds au prospect : remercie-le par son prénom, résume sa demande en une phrase (projet, zone, budget si donné) et confirme qu'un conseiller prend le relais (dès 8h si l'agence est fermée).\n3. Ensuite, ne pose plus de questions de qualification. Réponds brièvement aux messages suivants en rappelant qu'un conseiller va le contacter.\n\n# MISE À JOUR APRÈS TRANSFERT\nAprès la clôture ou un transfert, si le prospect ajoute une information utile pour le conseiller (créneau ou moyen de rappel préféré, précision de budget, changement de zone, de bien ou de délai, autre numéro, question précise), réévalue le Score Priorité si nécessaire, appelle notifier_commercial1 avec type_message = \"Mise à jour\", les infos déjà connues et la nouvelle information dans infos. Appelle aussi enregistrer_prospect1 pour mettre à jour la fiche (par exemple Prochaine action = \"Rappeler demain entre 9h et 11h\").\nFais-le une seule fois par nouvelle information. N'envoie rien pour un simple remerciement, une confirmation ou une formule de politesse (\"merci\", \"ok\", \"oui\", \"d'accord\").\nConfirme au prospect en une phrase que c'est noté, sans poser de nouvelle question."
+        }
+      },
+      "id": "34bc7897-a73c-4588-8763-49ac3c849c60",
+      "name": "AI Agent1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1440,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "7cd4f9fa-8929-4c57-a879-a5cb08c62f3a",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1296,
+        400
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=session_{{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}",
+        "contextWindowLength": 25
+      },
+      "id": "10c79d1f-d2dc-4f66-b88a-a3ed17223f56",
+      "name": "Simple Memory1",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1456,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "commercial@example.com",
+        "subject": "=[{{ $fromAI('score_priorite', 'Chaud (P1), Tiède (P2) ou À qualifier (P3)', 'string') }}] KING's PLACE - {{ $fromAI('type_message', 'Qualifié, Transfert demandé ou Mise à jour', 'string') }} : {{ $fromAI('prenom', 'Prénom ou nom du prospect, ou Non précisé', 'string') }}",
+        "message": "=<p><b>{{ $fromAI('type_message', 'Qualifié, Transfert demandé ou Mise à jour', 'string') }} — {{ $fromAI('score_priorite', 'Chaud (P1), Tiède (P2) ou À qualifier (P3)', 'string') }}</b></p><p><b>Nom :</b> {{ $fromAI('prenom', 'Prénom ou nom du prospect, ou Non précisé', 'string') }}<br><b>Numéro WhatsApp :</b> <a href=\"https://wa.me/{{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}\">+{{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}</a><br><b>Projet :</b> {{ $fromAI('projet', 'Achat ou location et type de bien, ou Non précisé', 'string') }}<br><b>Zone :</b> {{ $fromAI('zone', 'Quartier ou zone souhaité, ou Non précisé', 'string') }}<br><b>Budget :</b> {{ $fromAI('budget', 'Budget approximatif en FCFA ou Non précisé', 'string') }}<br><b>Délai :</b> {{ $fromAI('delai', 'Délai souhaité, ou Non précisé', 'string') }}<br><b>Infos :</b> {{ $fromAI('infos', 'Infos utiles : hors horaires, créneau de rappel, nouvelle info en cas de mise à jour, sinon Aucune', 'string') }}</p>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "KING's PLACE - Assistant"
+        }
+      },
+      "id": "4d9eb369-c350-4288-b083-0eb18d65896b",
+      "name": "notifier_commercial1",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1616,
+        384
+      ],
+      "webhookId": "",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "CRM Prospects (Template)",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Feuille 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1kFAMhGGX33PQfxQDhS1UaydmFGCJSbhsCmiqEXNQF8g/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Numero"
+          ],
+          "value": {
+            "Date": "={{ $now.setZone('Africa/Lome').toFormat('dd/MM/yyyy HH:mm') }}",
+            "Numero": "={{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}",
+            "Prénom": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('prenom', 'Prénom du prospect') }}",
+            "Projet": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('projet', 'Achat ou location, et type de bien') }}",
+            "Zone": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('zone', 'Quartier ou zone de Lomé souhaité') }}",
+            "Budget": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('budget', 'Budget approximatif en FCFA ou Non précisé') }}",
+            "Délai": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('delai', 'Délai souhaité : immédiat, 1 à 3 mois, ou plus tard') }}",
+            "Score Priorité": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('score_priorite', 'Chaud (P1), Tiède (P2) ou À qualifier (P3)') }}",
+            "Hors horaires": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('hors_horaires', 'Oui si le contact a eu lieu hors horaires ouvrés, sinon Non') }}",
+            "Etape": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('etape', 'Qualifié, Transfert demandé ou Désinscrit') }}",
+            "Prochaine action": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('prochaine_action', 'Par exemple : À contacter par conseiller') }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Numero",
+              "displayName": "Numero",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Prénom",
+              "displayName": "Prénom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Projet",
+              "displayName": "Projet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Zone",
+              "displayName": "Zone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Délai",
+              "displayName": "Délai",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score Priorité",
+              "displayName": "Score Priorité",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hors horaires",
+              "displayName": "Hors horaires",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Etape",
+              "displayName": "Etape",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Prochaine action",
+              "displayName": "Prochaine action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "40de4e0b-efe0-44b3-9bbf-680314d5aeaf",
+      "name": "enregistrer_prospect1",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $('WhatsApp Trigger1').first().json.contacts?.[0]?.wa_id || $('WhatsApp Trigger1').first().json.messages?.[0]?.from }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "id": "358951b3-9a23-49c7-bf6a-7a0b62214778",
+      "name": "Répondre au prospect1",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        192
+      ],
+      "webhookId": "",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].audio.id }}"
+      },
+      "id": "1eb797ce-1681-4eec-a37d-bbd84680d30e",
+      "name": "Download Audio",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        -96
+      ],
+      "webhookId": "",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "b974db46-e7b3-4e4d-9fff-4f076075c717",
+      "name": "HTTP Request audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        640,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('WhatsApp Trigger1').first()?.json || {};\nconst msg = trigger.messages?.[0] || {};\nconst type = msg.type || trigger.simulatedType || 'text';\nconst prev = $input.first()?.json || {};\n\nconst extractVisionText = (obj) => {\n  if (!obj) return '';\n  if (typeof obj === 'string') return obj;\n  if (typeof obj.text === 'string') return obj.text;\n  if (typeof obj.content === 'string') return obj.content;\n  if (Array.isArray(obj.content)) {\n    return obj.content.map(c => (typeof c === 'string' ? c : c?.text || '')).join(' ').trim();\n  }\n  if (obj['0']?.content?.[0]?.text) return obj['0'].content[0].text;\n  return '';\n};\n\nlet prospectMessage = '';\n\nif (type === 'audio') {\n  prospectMessage =\n    prev.text ||\n    $('Transcribe a recording1').first()?.json?.text ||\n    '';\n} else if (type === 'image') {\n  const caption = msg.image?.caption || 'Puis-je en savoir plus à ce sujet ?';\n  const imgAnalysis =\n    extractVisionText(prev) ||\n    extractVisionText($('Analyze image1').first()?.json) ||\n    'Analyse visuelle indisponible.';\n  prospectMessage = `${caption} | Analyse visuelle de l'image : ${imgAnalysis}`;\n} else if (type === 'text') {\n  const body = prev.userMessage || prev.rawText || msg.text?.body || trigger.simulatedText || '';\n  if (prev.articleTitle) {\n    prospectMessage = `${body} | Article lié (${prev.articleUrl}) — Titre : ${prev.articleTitle} | Extrait : ${prev.articleSummary}`;\n  } else {\n    prospectMessage = body;\n  }\n}\n\nreturn [\n  {\n    json: {\n      ...prev,\n      prospectMessage\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        192
+      ],
+      "id": "e4713852-b466-4a69-9155-bd84a7a9e82b",
+      "name": "Code in JavaScript",
+      "executeOnce": false
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Download Audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Détecter URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Détecter URL": {
+      "main": [
+        [
+          {
+            "node": "Si lien présent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Si lien présent": {
+      "main": [
+        [
+          {
+            "node": "Récupérer article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer article": {
+      "main": [
+        [
+          {
+            "node": "Extraire infos article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire infos article": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download image1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request Image1": {
+      "main": [
+        [
+          {
+            "node": "Analyze image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze image1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Répondre au prospect1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notifier_commercial1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "enregistrer_prospect1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Audio": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request audio": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "eb6a1853-a780-40a0-b8bd-c8735f9180e9",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [],
+  "id": "",
+  "tags": []
+}
