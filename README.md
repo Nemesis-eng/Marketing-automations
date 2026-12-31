@@ -1,6 +1,6 @@
-# AdsToSales — Automations & Pipeline B2B (n8n)
+# Automations & Pipeline B2B (n8n)
 
-Dépôt open-source / portfolio regroupant trois workflows **n8n** orientés acquisition, audit et qualification automatisée, conçus dans le cadre d'**AdsToSales** (*« De la publicité à la vente »*) pour des opérations B2B et multi-secteurs (avec exemples et prototypes ciblant l'immobilier et les établissements de formation à Lomé, Togo).
+Dépôt open-source / portfolio regroupant trois workflows **n8n** orientés acquisition, audit et qualification automatisée, conçus dans le cadre d'**AdsToSales** (*« De la publicité à la vente »*) pour des opérations B2B et multi-secteurs (avec exemples et prototypes ciblant les établissements de formation à Lomé, Togo).
 
 ## Architecture du pipeline
 
